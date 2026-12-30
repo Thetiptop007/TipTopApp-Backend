@@ -95,19 +95,19 @@ router.post(
   orderController.createOrder
 );
 
-// Get single order details (customer or admin)
-router.get(
-  '/:id',
-  authMiddleware.restrictTo('customer', 'admin'),
-  orderController.getOrderDetails
-);
-
-// Get my orders (customer)
+// Get my orders (customer) — MUST be before /:id so "my-orders" is not captured as an order ID
 router.get(
   '/my-orders',
   authMiddleware.restrictTo('customer'),
   orderValidator.validateQuery(orderValidator.orderQuerySchema),
   orderController.getMyOrders
+);
+
+// Get single order details (customer or admin)
+router.get(
+  '/:id',
+  authMiddleware.restrictTo('customer', 'admin'),
+  orderController.getOrderDetails
 );
 
 // Rate order (customer)

@@ -54,11 +54,12 @@ exports.createOrderSchema = Joi.object({
     area: Joi.string().trim().required().messages({
       'string.empty': 'Area is required',
     }),
-    addressLine: Joi.string().trim().min(5).max(300).required().messages({
+    addressLine: Joi.string().trim().min(1).max(300).required().messages({
       'string.empty': 'Address details are required',
-      'string.min': 'Address details must be at least 5 characters',
+      'string.min': 'Address details must not be empty',
       'string.max': 'Address details are too long (max 300 characters)',
     }),
+    landmark: Joi.string().trim().max(200).allow('', null).optional(),
     coordinates: Joi.object({
       type: Joi.string().valid('Point').default('Point'),
       coordinates: Joi.array()

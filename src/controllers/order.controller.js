@@ -1898,12 +1898,13 @@ exports.createOrder = catchAsync(async (req, res, next) => {
                        paymentDetails?.transactionId ? 'PAID' : 'PENDING';
 
   // Create order
+  const fullName = [req.user.name?.first, req.user.name?.last].filter(Boolean).join(' ').trim();
   const order = await Order.create({
     customer: {
       id: req.user._id,
-      name: `${req.user.name.first} ${req.user.name.last}`,
-      phone: contactPhone || req.user.phone.number,
-      email: req.user.email.address,
+      name: fullName || 'Customer',
+      phone: contactPhone || req.user.phone?.number,
+      email: req.user.email?.address,
     },
     items: orderItems,
     pricing: {
@@ -1955,7 +1956,7 @@ exports.createOrder = catchAsync(async (req, res, next) => {
   // Update menu item stats
   for (const item of orderItems) {
     await MenuItem.findByIdAndUpdate(
-      item.menuItem,
+      item.menuItemId,
       {
         $inc: {
           'stats.totalOrders': item.quantity,
