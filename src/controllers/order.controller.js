@@ -44,6 +44,30 @@ const getCustomerSourceType = (order) => {
   return order?.customer?.id ? 'LOGGED_IN' : 'GUEST';
 };
 
+/**
+ * Authoritatively resolve item unit price from the database MenuItem document.
+ * Never trusts client-supplied item.price.
+ */
+const resolveMenuItemUnitPrice = (menuItem, portion) => {
+  const variants = Array.isArray(menuItem?.priceVariants) ? menuItem.priceVariants : [];
+  if (portion && variants.length > 0) {
+    const normalizedPortion = String(portion).trim().toLowerCase();
+    const matched = variants.find(
+      (v) => v?.quantity && String(v.quantity).trim().toLowerCase() === normalizedPortion
+    );
+    if (matched && typeof matched.price === 'number') {
+      return matched.price;
+    }
+  }
+  if (variants.length > 0 && typeof variants[0]?.price === 'number') {
+    return variants[0].price;
+  }
+  if (typeof menuItem?.basePrice === 'number') {
+    return menuItem.basePrice;
+  }
+  return null;
+};
+
 const formatCustomerName = (customer) => {
   if (!customer) {
     return 'N/A';
@@ -322,10 +346,7 @@ exports.createOrderForCustomer = catchAsync(async (req, res, next) => {
 
   // Emit real-time notification (don't let this block response)
   try {
-    emitOrderUpdate({
-      type: 'new_order',
-      order,
-    });
+    emitNewOrder(order);
   } catch (error) {
     logger.error('Failed to emit order update:', error);
   }
@@ -600,6 +621,7 @@ exports.markOrderReady = catchAsync(async (req, res, next) => {
     type: 'ORDER_AVAILABLE',
     status: 'READY',
     orderNumber: order.orderNumber,
+    customerId: order.customer?.id?.toString(),
     message: 'New order available for pickup',
   });
 
@@ -866,14 +888,15 @@ exports.createGuestOrder = catchAsync(async (req, res, next) => {
     }
     
     const portion = item.portion || 'Full';
-    
-    // Get price from item or calculate from menu item variants
-    let price;
-    if (item.price) {
-      price = item.price;
-    } else {
-      const variant = menuItem.priceVariants?.find(v => v.quantity.toLowerCase() === portion.toLowerCase());
-      price = variant?.price || menuItem.portions?.[portion] || menuItem.basePrice;
+
+    // Always resolve price authoritatively from MenuItem in DB (never trust client item.price)
+    const price = resolveMenuItemUnitPrice(menuItem, portion);
+    if (price === null || isNaN(price)) {
+      logger.error('PRICING_CALCULATION_ERROR', 'Missing valid variant/base price for menu item', {
+        itemName: menuItem.name,
+        portion,
+      });
+      throw new AppError(`Invalid pricing configuration for item: ${menuItem.name}`, 400);
     }
 
     const customizationsTotal = 0; // Placeholder for future logic
@@ -1686,6 +1709,7 @@ exports.updateOrderStatus = catchAsync(async (req, res, next) => {
       status: order.status,
       message: `Order status updated to ${appliedStatus}`,
       orderNumber: order.orderNumber,
+      customerId: order.customer?.id?.toString(),
     });
 
     if (order.customer && order.customer.id) {
@@ -1822,17 +1846,16 @@ exports.createOrder = catchAsync(async (req, res, next) => {
       throw new AppError('Menu item not found', 404);
     }
 
-    // Get price - if item.price is provided (from frontend with selected portion), use it
-    // Otherwise, get from first priceVariant
-    let itemPrice = item.price || 0;
-    if (!itemPrice && menuItem.priceVariants && menuItem.priceVariants.length > 0) {
-      itemPrice = menuItem.priceVariants[0].price;
+    // Always resolve unit price authoritatively from DB MenuItem (never trust client price)
+    const itemPrice = resolveMenuItemUnitPrice(menuItem, item.portion);
+    if (itemPrice === null || isNaN(itemPrice)) {
+      throw new AppError(`Invalid pricing configuration for item: ${menuItem.name}`, 400);
     }
 
-    const customizationPrice = item.customizations
-      ? item.customizations.reduce((sum, c) => sum + (c.price || 0), 0)
-      : 0;
-    const itemTotal = (itemPrice + customizationPrice) * item.quantity;
+    const sanitizedCustomizations = Array.isArray(item.customizations)
+      ? item.customizations.map((c) => ({ ...c, price: 0 }))
+      : [];
+    const itemTotal = itemPrice * item.quantity;
 
     subtotal += itemTotal;
 
@@ -1844,7 +1867,7 @@ exports.createOrder = catchAsync(async (req, res, next) => {
       portion: item.portion || '',
       quantity: item.quantity,
       price: itemPrice,
-      customizations: item.customizations || [],
+      customizations: sanitizedCustomizations,
       subtotal: itemTotal,
     };
   });
@@ -2376,12 +2399,13 @@ exports.customerCancelOrder = catchAsync(async (req, res, next) => {
     },
   }, 'info', 'medium');
 
-  // Notify admin
-  emitOrderUpdate({
+  // Notify admin & customer room
+  emitOrderUpdate(order._id.toString(), {
     type: 'order_cancelled',
-    orderId: order._id,
+    status: 'CANCELLED',
     orderNumber: order.orderNumber,
     cancelledBy: 'customer',
+    customerId: order.customer?.id?.toString(),
   });
 
   res.status(200).json({

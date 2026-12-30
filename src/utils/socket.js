@@ -197,21 +197,24 @@ const handleAdminEvents = (socket) => {
  * @param {string} orderId - Order ID
  * @param {Object} data - Order update data
  */
-const emitOrderUpdate = (orderId, data) => {
-  if (!io) return;
-  
-  io.to(`order:${orderId}`).emit('order:status-update', {
+const emitOrderUpdate = (orderId, data = {}) => {
+  if (!io || !orderId) return;
+
+  const payload = {
     orderId,
     ...data,
     timestamp: new Date(),
-  });
+  };
+
+  io.to(`order:${orderId}`).emit('order:status-update', payload);
+
+  // Also emit directly to the customer's user room so My Orders updates live
+  if (data.customerId) {
+    io.to(`user:${data.customerId}`).emit('order:status-update', payload);
+  }
 
   // Also notify admins
-  io.to('role:admin').emit('order:update', {
-    orderId,
-    ...data,
-    timestamp: new Date(),
-  });
+  io.to('role:admin').emit('order:update', payload);
 
   logger.business('ORDER_UPDATE_EMITTED', 'Order update emitted', { orderId, status: data.status });
 };

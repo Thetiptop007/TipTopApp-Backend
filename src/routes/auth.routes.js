@@ -120,6 +120,7 @@ router.patch(
 router.patch(
   '/admin/change-password',
   authMiddleware.protect('admin'),
+  requireCsrf('admin'),
   authValidator.validate(authValidator.changePasswordSchema),
   authController.changePassword
 );
@@ -209,6 +210,7 @@ router.patch(
 router.patch(
   '/customer/change-password',
   authMiddleware.protect('customer'),
+  requireCsrf('customer'),
   authValidator.validate(authValidator.changePasswordSchema),
   authController.changePassword
 );
@@ -227,7 +229,7 @@ router.patch(
 );
 
 router.get('/customer/verify-email/:token', authController.verifyEmail);
-router.post('/customer/send-verification-email', authMiddleware.protect('customer'), authController.sendVerificationEmail);
+router.post('/customer/send-verification-email', forgotPasswordLimiter, authMiddleware.protect('customer'), requireCsrf('customer'), authController.sendVerificationEmail);
 
 mountDeviceTokenRoutes('customer');
 mountSessionRoutes('customer');
@@ -236,7 +238,7 @@ mountSessionRoutes('customer');
    LEGACY COMPATIBILITY ROUTES
 ===================================================== */
 router.get('/verify-email/:token', authController.verifyEmail);
-router.post('/send-verification-email', authMiddleware.protect('customer'), authController.sendVerificationEmail);
+router.post('/send-verification-email', forgotPasswordLimiter, authMiddleware.protect('customer'), requireCsrf('customer'), authController.sendVerificationEmail);
 
 // Universal /me and /change-password compatibility endpoints
 router.get('/me', authMiddleware.protect(), authController.getMe);

@@ -377,6 +377,7 @@ exports.createGuestOrderSchema = Joi.object({
         'string.min': 'Address must not be empty',
         'any.required': 'Address line is required',
       }),
+      landmark: Joi.string().trim().max(200).allow('', null).optional(),
     }).required(),
     otherwise: Joi.optional(),
   }),
@@ -395,4 +396,6 @@ exports.createGuestOrderSchema = Joi.object({
   specialInstructions: Joi.string().trim().max(500).allow('').optional().messages({
     'string.max': 'Special instructions cannot exceed 500 characters',
   }),
+
+  allowDuplicate: Joi.boolean().optional(),
 });

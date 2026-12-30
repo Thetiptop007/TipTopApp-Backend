@@ -42,6 +42,7 @@ router.post(
   guestOrderLimiter,
   guestOrderCooldown,
   checkGuestHoneypot,
+  orderValidator.validate(orderValidator.createGuestOrderSchema),
   orderController.createGuestOrder
 );
 

@@ -62,10 +62,14 @@ const corsOptions = {
     
     const whitelist = [...envWhitelist];
     
-    const isAllowedOrigin = !origin || 
-      whitelist.includes(origin) || 
+    const isAllowedVercelPreview = Boolean(
+      origin && /^https:\/\/(the-tip-top|tiptop)[a-z0-9-]*\.vercel\.app$/i.test(origin)
+    );
+
+    const isAllowedOrigin = !origin ||
+      whitelist.includes(origin) ||
       (origin && whitelist.some(allowed => allowed.includes('*') && new RegExp('^' + allowed.replace(/\*/g, '.*') + '$').test(origin))) ||
-      (origin && origin.includes('vercel.app'));
+      isAllowedVercelPreview;
 
     if (isAllowedOrigin) {
       callback(null, true);

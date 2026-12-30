@@ -206,10 +206,10 @@ const userSchema = new mongoose.Schema(
 
     // Security & Tokens
     passwordChangedAt: Date,
-    passwordResetToken: String,
-    passwordResetExpires: Date,
-    emailVerificationToken: String,
-    emailVerificationExpires: Date,
+    passwordResetToken: { type: String, select: false },
+    passwordResetExpires: { type: Date, select: false },
+    emailVerificationToken: { type: String, select: false },
+    emailVerificationExpires: { type: Date, select: false },
 
     // Refresh token sessions (Multiple active sessions supported)
     authSessions: {
@@ -346,28 +346,6 @@ userSchema.index({ 'addresses.coordinates': '2dsphere' });
 userSchema.index({ 'deliveryData.currentLocation.coordinates': '2dsphere' });
 userSchema.index({ 'deliveryData.availability': 1, role: 1 });
 
-// Virtual for full name
-userSchema.virtual('fullName').get(function () {
-  if (!this.name || !this.name.first || !this.name.last) return '';
-  return `${this.name.first} ${this.name.last}`;
-});
-
-// Virtual for default address
-userSchema.virtual('defaultAddress').get(function () {
-  if (!this.addresses || this.addresses.length === 0) {
-    return null;
-  }
-  return this.addresses.find((addr) => addr.isDefault);
-});
-
-// Hash password before saving
-userSchema.pre('save', async function () {
-  // Only hash if password is modified
-  if (!this.isModified('password')) return;
-
-  this.password = await bcrypt.hash(this.password, 12);
-});
-
 // Ensure only one default address
 userSchema.pre('save', function () {
   if (this.addresses && this.addresses.length > 0) {
@@ -383,9 +361,23 @@ userSchema.pre('save', function () {
   }
 });
 
+// Virtual for default address
+userSchema.virtual('defaultAddress').get(function () {
+  if (!this.addresses || this.addresses.length === 0) {
+    return null;
+  }
+  return this.addresses.find((addr) => addr.isDefault);
+});
+
+// Hash password before saving
+userSchema.pre('save', async function () {
+  if (!this.isModified('password')) return;
+  this.password = await bcrypt.hash(this.password, 12);
+});
+
 // Virtual for full name
 userSchema.virtual('fullName').get(function () {
-  return `${this.name.first} ${this.name.last}`.trim();
+  return `${this.name?.first || ''} ${this.name?.last || ''}`.trim();
 });
 
 // Configure schema to include virtuals in JSON
@@ -395,8 +387,8 @@ userSchema.set('toJSON', {
     // Add name as string for frontend compatibility
     ret.name = ret.fullName;
     // Also keep the original structure
-    ret.firstName = doc.name.first;
-    ret.lastName = doc.name.last;
+    ret.firstName = doc.name?.first;
+    ret.lastName = doc.name?.last;
 
     // Simplify email and phone for frontend
     if (doc.email) {
@@ -408,7 +400,15 @@ userSchema.set('toJSON', {
       ret.phoneVerified = doc.phone.isVerified;
     }
 
-    // Clean up
+    // Strip internal secrets & session token hashes from JSON responses
+    delete ret.password;
+    delete ret.passwordResetToken;
+    delete ret.passwordResetExpires;
+    delete ret.emailVerificationToken;
+    delete ret.emailVerificationExpires;
+    delete ret.sessionRevocationOtp;
+    delete ret.sessionRevocationOtpExpires;
+    delete ret.authSessions;
     delete ret.fullName;
     delete ret.id; // Remove duplicate id field (we have _id)
     return ret;

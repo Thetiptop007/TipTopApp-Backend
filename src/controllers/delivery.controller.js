@@ -1079,6 +1079,7 @@ exports.claimOrder = catchAsync(async (req, res, next) => {
       type: 'ORDER_CLAIMED',
       status: 'OUT_FOR_DELIVERY',
       orderNumber: order.orderNumber,
+      customerId: order.customer?.id?.toString(),
       message: 'Order has been claimed by another agent',
     });
   } catch (socketError) {
